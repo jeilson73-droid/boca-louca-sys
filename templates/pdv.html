@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>PDV - Boca Louca</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- Importando ícones (opcional para deixar mais bonito) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* Estilos base para garantir o layout com Menu Lateral */
+        body { margin: 0; display: flex; font-family: sans-serif; background-color: #f4f4f9; height: 100vh; overflow: hidden; }
+        
+        /* O MENU LATERAL PROFISSIONAL */
+        .sidebar { background-color: #111; color: white; width: 250px; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; text-align: center; border-bottom: 2px solid #E61A1A; }
+        .sidebar-header h2 { color: #E61A1A; margin: 0; font-size: 24px; }
+        .sidebar-header p { color: #FFB800; font-size: 12px; margin: 5px 0 0 0; font-style: italic; }
+        .sidebar-menu { display: flex; flex-direction: column; padding-top: 20px; }
+        .sidebar-menu a { color: #ccc; text-decoration: none; padding: 15px 20px; border-left: 4px solid transparent; transition: 0.3s; }
+        .sidebar-menu a:hover, .sidebar-menu a.ativo { background-color: #222; border-left: 4px solid #E61A1A; color: white; font-weight: bold; }
+        
+        /* ÁREA PRINCIPAL DO SISTEMA */
+        .main-content { flex: 1; padding: 20px; overflow-y: auto; display: flex; gap: 20px; }
+        .produtos-grid { flex: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; align-content: start; }
+        .card-produto { background: white; padding: 15px; border-radius: 8px; text-align: center; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.1); border: 1px solid #ddd; transition: 0.2s; }
+        .card-produto:hover { border-color: #E61A1A; transform: scale(1.02); }
+        .card-produto h4 { margin: 0 0 10px 0; font-size: 14px; color: #333; }
+        .card-produto p { margin: 0; color: #E61A1A; font-weight: bold; }
+        
+        /* CARRINHO LATERAL */
+        .carrinho-panel { flex: 1; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+        .carrinho-lista { list-style: none; padding: 0; margin: 0; flex: 1; overflow-y: auto; border-bottom: 1px solid #eee; margin-bottom: 15px; }
+        .carrinho-lista li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px dashed #eee; font-size: 14px; }
+        .controles-caixa select, .controles-caixa button { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 4px; border: 1px solid #ccc; font-size: 15px; }
+        .btn-finalizar { background-color: #FFB800; border: none !important; font-weight: bold; cursor: pointer; }
+        .btn-finalizar:hover { background-color: #e6a600; }
+    </style>
+</head>
+<body>
+
+    <!-- MENU LATERAL -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>BOCA LOUCA</h2>
+            <p>Se é loucura, que seja com cheddar!</p>
+        </div>
+        <div class="sidebar-menu">
+            <a href="{{ url_for('main.pdv') }}" class="ativo"><i class="fas fa-desktop"></i> PDV (Caixa)</a>
+            <a href="{{ url_for('main.pedidos') }}"><i class="fas fa-receipt"></i> Painel de Pedidos</a>
+            <a href="{{ url_for('main.estoque') }}"><i class="fas fa-boxes"></i> Estoque e Perdas</a>
+            <a href="{{ url_for('main.cardapio') }}" target="_blank"><i class="fas fa-mobile-alt"></i> Ver Cardápio Online</a>
+            <a href="{{ url_for('main.logout') }}" style="margin-top: auto; border-left-color: #FFB800;"><i class="fas fa-sign-out-alt"></i> Sair do Sistema</a>
+        </div>
+    </div>
+
+    <!-- TELA DO CAIXA -->
+    <div class="main-content">
+        <!-- Lanches -->
+        <div class="produtos-grid">
+            {% for produto in produtos %}
+            <div class="card-produto" onclick="adicionarAoCarrinho({{ produto.id }}, '{{ produto.nome }}', {{ produto.preco }})">
+                <h4>{{ produto.nome }}</h4>
+                <p>R$ {{ "%.2f"|format(produto.preco) }}</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Carrinho -->
+        <div class="carrinho-panel">
+            <h3>Pedido Atual</h3>
+            <ul id="lista-carrinho" class="carrinho-lista">
+                <li style="color: #999;">Nenhum item adicionado...</li>
+            </ul>
+            
+            <div style="display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; margin-bottom: 15px;">
+                <span>Total:</span>
+                <span id="valor-total" style="color: #E61A1A;">R$ 0.00</span>
+            </div>
+
+            <div class="controles-caixa">
+                <!-- Select de Canal alterado para rodar a função onChange -->
+                <select id="canal-venda" onchange="verificarSelecaoMesa()">
+                    <option value="Balcão">Balcão / Retirada</option>
+                    <option value="Salão">Consumo Local (Salão)</option>
+                    <option value="Delivery">Delivery / Entregador</option>
+                </select>
+
+                <!-- Select de Mesa escondido por padrão -->
+                <select id="mesa-selecionada" style="display: none;">
+                    <option value="">-- OBRIGATÓRIO: Selecione a Mesa --</option>
+                    {% for mesa in mesas %}
+                        <option value="{{ mesa.id }}">Mesa {{ mesa.numero }} - {{ mesa.status }}</option>
+                    {% endfor %}
+                </select>
+
+                <button class="btn-finalizar" onclick="finalizarPedido()">FINALIZAR PEDIDO</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

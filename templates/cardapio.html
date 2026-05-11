@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boca Louca - Delivery e Cardápio</title>
+    <style>
+        body { background-color: #111; color: white; font-family: sans-serif; margin: 0; padding-bottom: 140px; }
+        .header { background: #E61A1A; padding: 15px; text-align: center; position: relative; }
+        .user-info { position: absolute; top: 15px; right: 15px; font-size: 12px; }
+        .user-info a { color: white; text-decoration: underline; margin-left: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; padding: 20px; max-width: 1000px; margin: 0 auto; }
+        .card { background: #1A1A1A; padding: 15px; border-radius: 8px; border: 1px solid #333; text-align: center; }
+        .card h3 { color: #FFB800; margin: 0 0 10px 0; }
+        .btn-add { background: #E61A1A; color: white; border: none; padding: 10px; width: 100%; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        
+        /* Barra Fixa do Carrinho (Atualizada para caber a nova opção) */
+        .cart-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #222; border-top: 2px solid #FFB800; padding: 15px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; z-index: 1000; }
+        .cart-row { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: bold;}
+        .select-tipo { padding: 10px; border-radius: 4px; background: #333; color: white; border: 1px solid #FFB800; width: 100%; font-size: 16px; outline: none; }
+        .btn-finalizar { background: #FFB800; color: black; padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 16px; width: 100%; }
+        .btn-login { background: transparent; border: 1px solid #FFB800; color: #FFB800; text-decoration: none; padding: 12px; border-radius: 4px; font-weight: bold; text-align: center; display: block; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1 style="margin: 0;">🍔 BOCA LOUCA</h1>
+        <div class="user-info">
+            {% if current_user.is_authenticated %}
+                Olá, {{ current_user.username }} | <a href="{{ url_for('main.logout') }}">Sair</a>
+            {% else %}
+                <a href="{{ url_for('main.login') }}">Fazer Login</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="grid">
+        {% for produto in produtos %}
+        <div class="card">
+            <h3>{{ produto.nome }}</h3>
+            <div style="font-size: 22px; margin-bottom: 10px;">R$ {{ "%.2f"|format(produto.preco) }}</div>
+            <button class="btn-add" onclick="addCarrinho({{ produto.id }}, {{ produto.preco }})">Adicionar</button>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="cart-bar">
+        <div class="cart-row">
+            <span>Itens: <span id="qtd-itens" style="color: #FFB800;">0</span></span>
+            <span>Total: <span style="color: #FFB800;">R$ <span id="valor-total">0.00</span></span></span>
+        </div>
+
+        <!-- O SEGREDO ESTÁ NESTA CAIXA DE SELEÇÃO -->
+        <select id="tipo-entrega" class="select-tipo">
+            <option value="delivery">🛵 Entrega em Casa (Delivery)</option>
+            <option value="balcao">🚶‍♂️ Estou na loja (Retirar no Balcão)</option>
+        </select>
+        
+        {% if current_user.is_authenticated %}
+            <button class="btn-finalizar" onclick="enviarPedido()">Avançar Pedido</button>
+        {% else %}
+            <a href="{{ url_for('main.login') }}" class="btn-login">Faça login para pedir online</a>
+        {% endif %}
+    </div>
+
+    <script>
+        let idsProdutos = [];
+        let valorTotal = 0;
+
+        function addCarrinho(id, preco) {
+            idsProdutos.push(id);
+            valorTotal += preco;
+            
+            document.getElementById('qtd-itens').innerText = idsProdutos.length;
+            document.getElementById('valor-total').innerText = valorTotal.toFixed(2);
+            
+            let alertMsg = document.createElement('div');
+            alertMsg.innerText = "Item adicionado!";
+            alertMsg.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#28a745; color:white; padding:10px 20px; border-radius:20px; z-index:2000;";
+            document.body.appendChild(alertMsg);
+            setTimeout(() => alertMsg.remove(), 1500);
+        }
+
+        function enviarPedido() {
+            if (idsProdutos.length === 0) {
+                alert("Seu carrinho está vazio!");
+                return;
+            }
+
+            const tipoEntrega = document.getElementById('tipo-entrega').value;
+
+            // =================================================================
+            // TRAVA DE DIRECIONAMENTO PARA O CAIXA
+            // =================================================================
+            if (tipoEntrega === 'balcao') {
+                alert("🍔 Você está na nossa loja!\n\nPor favor, dirija-se ao nosso CAIXA FÍSICO para informar os lanches que escolheu na sua tela, pegar sua comanda e efetuar o pagamento.\n\nUse este cardápio apenas para ajudar na sua escolha e evitar filas!");
+                return; // Isso encerra a função na hora e impede que o pedido vá pra cozinha!
+            }
+
+            // Se for delivery, continua o envio normal para o seu backend
+            fetch('/api/vender', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    produtos_ids: idsProdutos,
+                    canal: 'Site Delivery',
+                    tipo: 'Delivery',
+                    mesa_id: null
+                })
+            })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) { throw new Error(data.erro || "Erro desconhecido"); }
+                return data;
+            })
+            .then(data => {
+                alert("✅ Seu pedido foi enviado para a cozinha com sucesso! Acompanhe o preparo.");
+                window.location.reload(); 
+            })
+            .catch(error => {
+                alert(error.message); 
+            });
+        }
+    </script>
+</body>
+</html>

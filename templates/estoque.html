@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header"><h1>Controle de Estoque</h1></div>
+<div class="estoque-container">
+    <div class="tabela-area">
+        <h3>Estoque Atual</h3>
+        <table class="tabela-estoque">
+            <thead>
+                <tr>
+                    <th>Insumo</th>
+                    <th>Quantidade</th>
+                    <th>Unidade</th>
+                    <th>Ajustar</th>
+                </tr>
+            </thead>
+            <tbody>
+        {% for insumo in insumos %}
+        <tr>
+            <td>{{ insumo.nome }}</td>
+            <td class="{% if insumo.quantidade_estoque < 2000 and insumo.unidade == 'g' %}alerta-baixo{% endif %}">
+                {{ insumo.quantidade_estoque }}
+            </td>
+            <td>{{ insumo.unidade }}</td>
+            <td>
+                <button onclick="ajustarEstoque({{ insumo.id }}, '{{ insumo.nome }}')">Ajustar</button>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+    </div>
+    <div class="perda-area">
+        <h3>Registrar Perda / Desperdicio</h3>
+        <p style="font-size:13px; color:#666; margin-bottom:12px;">Anotar quebras mantem o estoque real igual ao do sistema.</p>
+        <label>Insumo perdido:</label>
+        <select id="insumo-perda">
+            {% for insumo in insumos %}
+            <option value="{{ insumo.id }}">{{ insumo.nome }} ({{ insumo.unidade }})</option>
+            {% endfor %}
+        </select>
+        <label>Quantidade:</label>
+        <input type="number" id="qtd-perda" placeholder="Ex: 50">
+        <label>Motivo:</label>
+        <input type="text" id="motivo-perda" placeholder="Ex: Caiu no chao, Venceu, Queimou...">
+        <button class="btn-perda" onclick="registrarPerda()">Registrar Baixa</button>
+    </div>
+</div>
+
+<div id="modal-ajuste" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
+    <div style="background:#fff; border-radius:12px; padding:30px; width:350px;">
+        <h3 id="modal-titulo" style="margin-bottom:16px;"></h3>
+        <label>Nova quantidade:</label>
+        <input type="number" id="nova-quantidade" placeholder="Digite a quantidade real" style="margin-bottom:16px;">
+        <div style="display:flex; gap:10px;">
+            <button class="btn-finalizar" onclick="salvarAjuste()" style="flex:1;">Salvar</button>
+            <button onclick="fecharModal()" style="flex:1; padding:14px; border:1px solid #ccc; border-radius:5px; cursor:pointer; background:#fff;">Cancelar</button>
+        </div>
+    </div>
+</div>
+{% endblock %}

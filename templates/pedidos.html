@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Pedidos - Boca Louca</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { margin: 0; display: flex; font-family: sans-serif; background-color: #f4f4f9; height: 100vh; overflow: hidden; }
+        .sidebar { background-color: #111; color: white; width: 250px; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; text-align: center; border-bottom: 2px solid #E61A1A; }
+        .sidebar-header h2 { color: #E61A1A; margin: 0; font-size: 24px; }
+        .sidebar-header p { color: #FFB800; font-size: 12px; margin: 5px 0 0 0; font-style: italic; }
+        .sidebar-menu { display: flex; flex-direction: column; padding-top: 20px; }
+        .sidebar-menu a { color: #ccc; text-decoration: none; padding: 15px 20px; border-left: 4px solid transparent; transition: 0.3s; }
+        .sidebar-menu a:hover, .sidebar-menu a.ativo { background-color: #222; border-left: 4px solid #E61A1A; color: white; font-weight: bold; }
+        
+        .main-content { flex: 1; padding: 30px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #111; color: white; }
+        .badge { padding: 5px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; color: white; }
+        .badge-salao { background-color: #E61A1A; }
+        .badge-delivery { background-color: #FFB800; color: black; }
+        .badge-balcao { background-color: #333; }
+        .header-painel { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .btn-atualizar { background: #111; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>BOCA LOUCA</h2>
+            <p>Painel de Controle</p>
+        </div>
+        <div class="sidebar-menu">
+            <a href="{{ url_for('main.pdv') }}"><i class="fas fa-desktop"></i> PDV (Caixa)</a>
+            <a href="{{ url_for('main.pedidos') }}" class="ativo"><i class="fas fa-receipt"></i> Painel de Pedidos</a>
+            <a href="{{ url_for('main.estoque') }}"><i class="fas fa-boxes"></i> Estoque e Perdas</a>
+            <a href="{{ url_for('main.cardapio') }}" target="_blank"><i class="fas fa-mobile-alt"></i> Ver Cardápio Online</a>
+            <a href="{{ url_for('main.logout') }}" style="margin-top: auto;"><i class="fas fa-sign-out-alt"></i> Sair do Sistema</a>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="header-painel">
+            <h2>Gestão de Pedidos (Cozinha e Caixa)</h2>
+            <button class="btn-atualizar" onclick="window.location.reload()"><i class="fas fa-sync-alt"></i> Atualizar Tela</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Nº Pedido</th>
+                    <th>Origem</th>
+                    <th>Tipo de Consumo</th>
+                    <th>Detalhes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in pedidos %}
+                <tr>
+                    <td><strong>#{{ p.id }}</strong></td>
+                    <td>{{ p.canal }}</td>
+                    <td>
+                        {% if 'Salão' in p.tipo_pedido or 'Salão' in p.canal %}
+                            <span class="badge badge-salao">Salão</span>
+                        {% elif 'Delivery' in p.tipo_pedido %}
+                            <span class="badge badge-delivery">Delivery</span>
+                        {% else %}
+                            <span class="badge badge-balcao">Balcão / Retirada</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if p.mesa_id %}
+                            Mesa Vinculada: <strong>ID {{ p.mesa_id }}</strong>
+                        {% else %}
+                            Sem mesa atribuída
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" style="text-align: center; color: #888;">Nenhum pedido registrado ainda.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,36 @@
+:root {
+    --vermelho: #E61A1A;
+    --amarelo: #FFB800;
+    --preto: #111111;
+    --branco: #FFFFFF;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+body { display: flex; height: 100vh; background: #f4f4f4; }
+.sidebar { width: 220px; background: var(--preto); color: var(--branco); display: flex; flex-direction: column; }
+.logo-area { padding: 24px 16px; text-align: center; border-bottom: 3px solid var(--vermelho); }
+.logo-area h2 { color: var(--vermelho); font-size: 22px; }
+.slogan { color: var(--amarelo); font-size: 11px; font-style: italic; margin-top: 4px; }
+.sidebar nav a { display: block; color: #ccc; text-decoration: none; padding: 14px 20px; font-size: 15px; transition: 0.2s; }
+.sidebar nav a:hover { background: var(--vermelho); color: var(--branco); }
+.main-content { flex: 1; padding: 28px; overflow-y: auto; }
+.header h1 { font-size: 26px; color: #333; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px; }
+.pdv-container, .estoque-container { display: flex; gap: 20px; }
+.produtos-grid { flex: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; align-content: start; }
+.btn-produto { background: var(--branco); border: 2px solid #ddd; border-radius: 8px; padding: 18px; cursor: pointer; text-align: center; transition: 0.2s; display: flex; flex-direction: column; align-items: center; height: 110px; justify-content: center; }
+.btn-produto:hover { border-color: var(--vermelho); transform: scale(1.02); }
+.btn-produto .nome { font-weight: bold; font-size: 15px; color: #333; margin-bottom: 8px; }
+.btn-produto .preco { color: var(--vermelho); font-weight: 900; }
+.carrinho-area { flex: 1; background: var(--branco); padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); height: fit-content; }
+.carrinho-area h3 { margin-bottom: 12px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+#lista-carrinho { list-style: none; min-height: 180px; max-height: 350px; overflow-y: auto; margin-bottom: 12px; }
+#lista-carrinho li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #eee; font-size: 14px; }
+.total-area { display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; color: var(--vermelho); margin-bottom: 12px; }
+select, input { width: 100%; padding: 10px; margin-bottom: 12px; border: 1px solid #ccc; border-radius: 4px; margin-top: 4px; }
+.btn-finalizar { background: var(--amarelo); color: var(--preto); width: 100%; padding: 14px; border: none; border-radius: 5px; font-size: 15px; font-weight: bold; cursor: pointer; text-transform: uppercase; }
+.btn-finalizar:hover { background: #e6a600; }
+.tabela-area { flex: 2; background: var(--branco); padding: 20px; border-radius: 8px; }
+.tabela-estoque { width: 100%; border-collapse: collapse; }
+.tabela-estoque th, .tabela-estoque td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+.perda-area { flex: 1; background: var(--branco); padding: 20px; border-radius: 8px; }
+.perda-area h3 { margin-bottom: 12px; }
+.btn-perda { background: var(--vermelho); color: var(--branco); border: none; padding: 12px; width: 100%; border-radius: 5px; font-weight: bold; cursor: pointer; }
