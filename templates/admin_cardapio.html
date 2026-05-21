@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestão de Cardápio - Boca Louca</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { margin: 0; display: flex; font-family: sans-serif; background-color: #f4f4f9; height: 100vh; overflow: hidden; }
+        .sidebar { background-color: #111; color: white; width: 250px; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; text-align: center; border-bottom: 2px solid #E61A1A; }
+        .sidebar-header h2 { color: #E61A1A; margin: 0; font-size: 24px; }
+        .sidebar-menu { display: flex; flex-direction: column; padding-top: 20px; }
+        .sidebar-menu a { color: #ccc; text-decoration: none; padding: 15px 20px; border-left: 4px solid transparent; transition: 0.3s; }
+        .sidebar-menu a:hover, .sidebar-menu a.ativo { background-color: #222; border-left: 4px solid #E61A1A; color: white; font-weight: bold; }
+        
+        .main-content { flex: 1; padding: 30px; overflow-y: auto; background-color: #f8f9fa; }
+        .header-painel { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        
+        .grid-cardapio { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+        .card-produto { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); border-top: 4px solid #FFB800; }
+        .card-produto h3 { margin: 0 0 5px 0; color: #111; font-size: 20px; }
+        .card-produto .preco { color: #E61A1A; font-weight: bold; font-size: 18px; margin-bottom: 15px; }
+        
+        .ingredientes-lista { background: #f1f3f5; padding: 10px; border-radius: 4px; margin-bottom: 15px; min-height: 50px;}
+        .ingrediente-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #ccc; padding: 5px 0; font-size: 14px; }
+        .ingrediente-item:last-child { border-bottom: none; }
+        .btn-remover { background: none; border: none; color: #dc3545; cursor: pointer; font-size: 14px; }
+        .btn-remover:hover { color: #a71d2a; }
+        
+        .form-adicionar { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #eee; padding-top: 15px; }
+        .form-control { padding: 8px; border: 1px solid #ccc; border-radius: 4px; outline: none; font-size: 14px; }
+        .linha-qtd { display: flex; gap: 8px; }
+        .btn-add { background: #111; color: white; border: none; padding: 8px; border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; }
+        .btn-add:hover { background: #333; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>BOCA LOUCA</h2>
+            <p style="color: #FFB800; font-size: 12px; margin: 5px 0 0 0; font-style: italic;">Painel de Controle</p>
+        </div>
+        <div class="sidebar-menu">
+            <a href="{{ url_for('main.pdv') }}"><i class="fas fa-desktop"></i> PDV (Caixa)</a>
+            <a href="{{ url_for('main.pedidos') }}"><i class="fas fa-receipt"></i> Painel de Pedidos</a>
+            <a href="{{ url_for('main.estoque') }}"><i class="fas fa-boxes"></i> Estoque e Perdas</a>
+            <a href="{{ url_for('main.admin_cardapio') }}" class="ativo"><i class="fas fa-hamburger"></i> Gestão do Cardápio</a>
+            <a href="{{ url_for('main.logout') }}" style="margin-top: auto;"><i class="fas fa-sign-out-alt"></i> Sair do Sistema</a>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="header-painel">
+            <h2>Gestão de Fichas Técnicas</h2>
+        </div>
+
+        <div class="grid-cardapio">
+            {% for p in produtos %}
+            <div class="card-produto">
+                <h3>{{ p.nome }}</h3>
+                <div class="preco">R$ {{ "%.2f"|format(p.preco) }}</div>
+                
+                <div style="font-size: 13px; font-weight: bold; margin-bottom: 5px;">Ingredientes (Receita):</div>
+                <div class="ingredientes-lista">
+                    {% for ing in p.ingredientes %}
+                    <div class="ingrediente-item">
+                        <span>{{ ing.quantidade_usada }} {{ ing.insumo.unidade }} - {{ ing.insumo.nome }}</span>
+                        <button class="btn-remover" onclick="removerIngrediente({{ ing.id }})" title="Remover"><i class="fas fa-trash"></i></button>
+                    </div>
+                    {% else %}
+                    <div style="color: #888; font-size: 13px; text-align: center; padding-top: 10px;">Nenhum ingrediente cadastrado.</div>
+                    {% endfor %}
+                </div>
+                
+                <div class="form-adicionar">
+                    <select id="insumo-{{ p.id }}" class="form-control">
+                        <option value="">+ Selecionar Insumo...</option>
+                        {% for i in insumos %}
+                        <option value="{{ i.id }}">{{ i.nome }} ({{ i.unidade }})</option>
+                        {% endfor %}
+                    </select>
+                    <div class="linha-qtd">
+                        <input type="number" id="qtd-{{ p.id }}" class="form-control" placeholder="Quantidade" step="0.01" style="flex: 1;">
+                        <button class="btn-add" style="flex: 1;" onclick="adicionarIngrediente({{ p.id }})">Salvar</button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        function adicionarIngrediente(produtoId) {
+            const insumoId = document.getElementById(`insumo-${produtoId}`).value;
+            const quantidade = document.getElementById(`qtd-${produtoId}`).value;
+
+            if (!insumoId || !quantidade) {
+                alert("Por favor, selecione um insumo e informe a quantidade!");
+                return;
+            }
+
+            fetch('/api/adicionar_ingrediente', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    produto_id: produtoId,
+                    insumo_id: insumoId,
+                    quantidade: quantidade
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.mensagem) {
+                    window.location.reload();
+                } else {
+                    alert(data.erro || "Erro ao adicionar.");
+                }
+            });
+        }
+
+        function removerIngrediente(idFicha) {
+            if (confirm("Tem certeza que deseja remover este ingrediente da receita?")) {
+                fetch(`/api/remover_ingrediente/${idFicha}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.mensagem) {
+                        window.location.reload();
+                    } else {
+                        alert(data.erro || "Erro ao remover.");
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,179 +1,113 @@
 // Variáveis do Carrinho
 let carrinho = [];
-let total = 0.0;
+let valorTotal = 0.0;
 
-// Função para exibir/esconder a seleção de mesas no visual (NOVO)
-function verificarSelecaoMesa() {
-    const canal = document.getElementById('canal-venda').value;
-    const selectMesa = document.getElementById('mesa-selecionada');
-    
-    if (canal === 'Salão') {
-        selectMesa.style.display = 'block'; 
-    } else {
-        selectMesa.style.display = 'none'; 
-        selectMesa.value = ''; 
-    }
-}
-
-// Função chamada quando clica em um Lanche
+// Função chamada quando você clica em um lanche no PDV
 function adicionarAoCarrinho(id, nome, preco) {
     carrinho.push({ id: id, nome: nome, preco: preco });
-    total += preco;
+    valorTotal += preco;
     atualizarTelaCarrinho();
 }
 
-// Função para remover um item específico pelo índice
-function removerDoCarrinho(index) {
-    total -= carrinho[index].preco;
-    carrinho.splice(index, 1);
-    atualizarTelaCarrinho();
-}
-
+// Função para atualizar a lista e o valor na tela do Caixa
 function atualizarTelaCarrinho() {
     const lista = document.getElementById('lista-carrinho');
-    const displayTotal = document.getElementById('valor-total');
+    const totalInput = document.getElementById('total-pedido');
     
-    lista.innerHTML = ''; 
+    // Se não estiver na tela do PDV, ignora
+    if (!lista) return;
+
+    lista.innerHTML = '';
 
     if (carrinho.length === 0) {
-        lista.innerHTML = '<li class="vazio">Nenhum item adicionado...</li>';
-    } else {
-        carrinho.forEach((item, index) => {
-            lista.innerHTML += `
-                <li>
-                    <span>${item.nome}</span>
-                    <span class="item-preco-remocao">
-                        R$ ${item.preco.toFixed(2)}
-                        <button class="btn-remover" onclick="removerDoCarrinho(${index})" title="Remover item">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </span>
-                </li>
-            `;
-        });
-    }
-    
-    displayTotal.innerText = `R$ ${Math.abs(total).toFixed(2)}`;
-}
-
-// Comunica com o Python para finalizar a venda e dar baixa no estoque
-function finalizarPedido() {
-    if (carrinho.length === 0) {
-        alert("O carrinho está vazio!");
+        lista.innerHTML = '<p style="color: #888; font-size: 14px;">Nenhum item adicionado...</p>';
+        if (totalInput) totalInput.innerText = 'R$ 0.00';
         return;
     }
 
-    const canalSelecionado = document.getElementById('canal-venda').value;
-    const selectMesa = document.getElementById('mesa-selecionada');
-    // Força mesaId a ser uma string vazia se não tiver selecionado nada, para a trava funcionar
-    const mesaId = selectMesa ? selectMesa.value : ""; 
-    
-    // ==========================================
-    // A TRAVA INQUEBRÁVEL DA MESA
-    // ==========================================
-    if (canalSelecionado === 'Salão' && mesaId === "") {
-        alert("🚫 AÇÃO BLOQUEADA!\n\nVocê selecionou 'Consumo Local (Salão)'. É OBRIGATÓRIO selecionar em qual Mesa o cliente está sentado para enviar o pedido.");
-        return; // Impede o sistema de continuar e fechar o pedido
+    carrinho.forEach((item, index) => {
+        lista.innerHTML += `
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px dashed #ccc;">
+                <span>${item.nome}</span>
+                <span>
+                    <strong style="color: #28a745;">R$ ${item.preco.toFixed(2)}</strong>
+                    <button onclick="removerDoCarrinho(${index}, ${item.preco})" style="background: transparent; border: none; color: #E61A1A; cursor: pointer; font-weight: bold; margin-left: 10px;">X</button>
+                </span>
+            </div>
+        `;
+    });
+
+    if (totalInput) {
+        totalInput.innerText = `R$ ${valorTotal.toFixed(2)}`;
+    }
+}
+
+// Função para remover um item se o caixa clicou errado
+function removerDoCarrinho(index, preco) {
+    carrinho.splice(index, 1);
+    valorTotal -= preco;
+    atualizarTelaCarrinho();
+}
+
+// Função acionada ao clicar em "FINALIZAR PEDIDO"
+function finalizarPedido() {
+    if (carrinho.length === 0) {
+        alert("O carrinho está vazio! Adicione algum lanche.");
+        return;
     }
 
-    let canalFinal = canalSelecionado;
-    if (canalSelecionado === 'Salão') {
-        const textoMesa = selectMesa.options[selectMesa.selectedIndex].text;
-        canalFinal = `Salão - ${textoMesa.split(' - ')[0]}`; 
-    }
+    // Pega o tipo de pedido (Balcão, Delivery, Salão)
+    const selectTipo = document.getElementById('tipo-pedido');
+    const tipo = selectTipo ? selectTipo.value : 'Balcão / Retirada';
 
-    const idsProdutos = carrinho.map(item => item.id);
+    // Pega a mesa (se existir na tela)
+    const selectMesa = document.getElementById('mesa-id');
+    // CORREÇÃO 1: Força o número da mesa a ser um Inteiro (parseInt)
+    const mesaId = selectMesa && selectMesa.value ? parseInt(selectMesa.value) : null;
 
+    // Extrai apenas os IDs dos produtos para o Python processar
+    const produtosIds = carrinho.map(item => item.id);
+
+    // Envia os dados para a nossa rota do routes.py
     fetch('/api/vender', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            produtos_ids: idsProdutos,
-            canal: canalFinal,
-            tipo: canalSelecionado === 'Salão' ? 'Salão' : 'Delivery',
-            mesa_id: mesaId ? parseInt(mesaId) : null
+            produtos_ids: produtosIds,
+            tipo: tipo,
+            canal: 'Caixa', // Identifica que o pedido veio do admin
+            mesa_id: mesaId
         })
     })
     .then(async response => {
-        const data = await response.json();
-        if (!response.ok) {
-            throw new Error(data.erro || "Erro na venda");
+        // CORREÇÃO 2: ESCUDO ANTI-ERRO
+        // Verifica se o servidor respondeu com os dados certos ou se o Python "crashou"
+        const contentType = response.headers.get("content-type");
+        if (!contentType || !contentType.includes("application/json")) {
+            throw new Error("🚨 O servidor Python sofreu um travamento! Vá no VS Code e olhe as últimas linhas do Terminal (a telinha preta) para vermos qual foi o erro exato.");
         }
+        
+        const data = await response.json();
+        // Se o Python mandou um aviso de erro proposital (ex: falta de estoque), nós disparamos aqui
+        if (!response.ok) { throw new Error(data.erro || "Erro ao processar pedido."); }
         return data;
     })
     .then(data => {
-        alert("✅ " + data.mensagem); 
+        alert("✅ Pedido finalizado e enviado para a cozinha!");
         
+        // Avisos de estoque baixo (se o Python mandar)
         if (data.alertas && data.alertas.length > 0) {
-            alert("⚠️ " + data.alertas.join("\n"));
+            alert(data.alertas.join("\n"));
         }
 
+        // Limpa o carrinho para o próximo cliente
         carrinho = [];
-        total = 0.0;
+        valorTotal = 0.0;
         atualizarTelaCarrinho();
-        // Recarrega a página para esconder a caixa da mesa novamente
-        window.location.reload(); 
     })
-    .catch(error => {
-        alert(error.message); 
+    .catch(erro => {
+        console.error('Erro na venda:', erro);
+        // Agora o alerta mostra exatamente o que deu errado!
+        alert(erro.message); 
     });
-}
-
-// Comunica com o Python para registrar um desperdício
-function registrarPerda() {
-    const insumoId = document.getElementById('insumo-perda').value;
-    const qtd = document.getElementById('qtd-perda').value;
-    const motivo = document.getElementById('motivo-perda').value;
-
-    if (!qtd || !motivo) {
-        alert("Preencha a quantidade e o motivo!");
-        return;
-    }
-
-    fetch('/api/perda', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            insumo_id: insumoId,
-            quantidade: parseFloat(qtd),
-            motivo: motivo
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        alert("Desperdício registrado e estoque atualizado!");
-        window.location.reload(); 
-    })
-    .catch(error => console.error('Erro:', error));
-}
-
-// Comunica com o Python para ajustar o estoque manualmente
-function ajustarEstoque(id, nome) {
-    const novaQuantidade = prompt(`Digite a NOVA QUANTIDADE REAL (total) para: ${nome}`);
-
-    if (novaQuantidade === null || novaQuantidade.trim() === "") {
-        return; 
-    }
-
-    const qtdFloat = parseFloat(novaQuantidade);
-    
-    if (isNaN(qtdFloat) || qtdFloat < 0) {
-        alert("Por favor, digite um número válido.");
-        return;
-    }
-
-    fetch('/api/ajustar_estoque', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            insumo_id: id,
-            nova_quantidade: qtdFloat
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        alert(data.mensagem);
-        window.location.reload(); 
-    })
-    .catch(error => console.error('Erro:', error));
 }

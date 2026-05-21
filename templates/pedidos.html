@@ -22,8 +22,17 @@
         .badge-salao { background-color: #E61A1A; }
         .badge-delivery { background-color: #FFB800; color: black; }
         .badge-balcao { background-color: #333; }
+        .badge-pagamento { background-color: #e0f2f1; color: #00796b; border: 1px solid #00796b; margin-top: 8px; display: inline-block; }
+
         .header-painel { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         .btn-atualizar { background: #111; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; }
+        
+        .botoes-acoes { display: flex; gap: 8px; }
+        .btn-concluir { background-color: #28a745; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 14px; transition: 0.2s; }
+        .btn-concluir:hover { background-color: #218838; }
+        
+        .btn-cancelar { background-color: #dc3545; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 14px; transition: 0.2s; }
+        .btn-cancelar:hover { background-color: #c82333; }
     </style>
 </head>
 <body>
@@ -37,7 +46,7 @@
             <a href="{{ url_for('main.pdv') }}"><i class="fas fa-desktop"></i> PDV (Caixa)</a>
             <a href="{{ url_for('main.pedidos') }}" class="ativo"><i class="fas fa-receipt"></i> Painel de Pedidos</a>
             <a href="{{ url_for('main.estoque') }}"><i class="fas fa-boxes"></i> Estoque e Perdas</a>
-            <a href="{{ url_for('main.cardapio') }}" target="_blank"><i class="fas fa-mobile-alt"></i> Ver Cardápio Online</a>
+            <a href="{{ url_for('main.admin_cardapio') }}"><i class="fas fa-hamburger"></i> Gestão do Cardápio</a>
             <a href="{{ url_for('main.logout') }}" style="margin-top: auto;"><i class="fas fa-sign-out-alt"></i> Sair do Sistema</a>
         </div>
     </div>
@@ -51,42 +60,111 @@
         <table>
             <thead>
                 <tr>
-                    <th>Nº Pedido</th>
-                    <th>Origem</th>
-                    <th>Tipo de Consumo</th>
-                    <th>Detalhes</th>
+                    <th>Nº Comanda</th>
+                    <th>O que preparar? (Itens)</th>
+                    <th>Origem / Tipo</th>
+                    <th>Detalhes de Entrega/Mesa</th>
+                    <th>Ações</th> 
                 </tr>
             </thead>
             <tbody>
                 {% for p in pedidos %}
                 <tr>
-                    <td><strong>#{{ p.id }}</strong></td>
-                    <td>{{ p.canal }}</td>
+                    <td style="font-size: 20px;"><strong>#{{ p.id }}</strong></td>
+                    <td style="color: #E61A1A; font-weight: bold; font-size: 16px;">
+                        {{ p.itens_resumo if p.itens_resumo else 'Itens não registrados' }}
+                    </td>
+                    
                     <td>
-                        {% if 'Salão' in p.tipo_pedido or 'Salão' in p.canal %}
+                        {{ p.canal if p.canal else 'Desconhecido' }}<br>
+                        {% if p.tipo_pedido == 'Salão' %}
                             <span class="badge badge-salao">Salão</span>
-                        {% elif 'Delivery' in p.tipo_pedido %}
+                        {% elif p.tipo_pedido == 'Delivery' %}
                             <span class="badge badge-delivery">Delivery</span>
                         {% else %}
                             <span class="badge badge-balcao">Balcão / Retirada</span>
                         {% endif %}
+                        <br>
+                        <span class="badge badge-pagamento">
+                            <i class="fas fa-wallet"></i> 
+                            {{ p.forma_pagamento if p.forma_pagamento else 'Físico / Balcão' }}
+                        </span>
                     </td>
+                    
                     <td>
-                        {% if p.mesa_id %}
-                            Mesa Vinculada: <strong>ID {{ p.mesa_id }}</strong>
+                        {% if p.tipo_pedido == 'Salão' and p.mesa_id %}
+                            Mesa Vinculada: <strong>Nº {{ p.mesa_id }}</strong>
+                        {% elif p.tipo_pedido == 'Delivery' and p.endereco_entrega %}
+                            Endereço: <strong>{{ p.endereco_entrega }}</strong>
                         {% else %}
-                            Sem mesa atribuída
+                            Retirada no Balcão
                         {% endif %}
+                    </td>
+                    
+                    <td>
+                        <div class="botoes-acoes">
+                            <button class="btn-concluir" onclick="concluirPedido({{ p.id }})">
+                                <i class="fas fa-check"></i> Concluir
+                            </button>
+                            
+                            <button class="btn-cancelar" onclick="cancelarPedido({{ p.id }})">
+                                <i class="fas fa-times"></i> Cancelar
+                            </button>
+                        </div>
                     </td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="4" style="text-align: center; color: #888;">Nenhum pedido registrado ainda.</td>
+                    <td colspan="5" style="text-align: center; color: #888;">Nenhum pedido pendente no momento.</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 
+    <script>
+        function concluirPedido(pedidoId) {
+            if(confirm("Este lanche já foi entregue/pago? Deseja remover da tela?")) {
+                fetch(`/api/concluir_pedido/${pedidoId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.mensagem) {
+                        window.location.reload(); 
+                    } else {
+                        alert(data.erro || "Erro ao processar.");
+                    }
+                })
+                .catch(erro => {
+                    console.error("Erro:", erro);
+                    alert("Erro ao conectar com o servidor.");
+                });
+            }
+        }
+
+        function cancelarPedido(pedidoId) {
+            if(confirm("🚨 ATENÇÃO: Deseja realmente CANCELAR este pedido?\n\nOs itens voltarão automaticamente para o estoque.")) {
+                fetch(`/api/cancelar_pedido/${pedidoId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.mensagem) {
+                        alert("Cancelado com sucesso! Os insumos retornaram ao estoque.");
+                        window.location.reload(); 
+                    } else {
+                        alert(data.erro || "Erro ao cancelar.");
+                    }
+                })
+                .catch(erro => {
+                    console.error("Erro:", erro);
+                    alert("Erro ao conectar com o servidor.");
+                });
+            }
+        }
+    </script>
 </body>
 </html>

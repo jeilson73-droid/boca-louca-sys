@@ -1,60 +1,220 @@
-{% extends "base.html" %}
-{% block content %}
-<div class="header"><h1>Controle de Estoque</h1></div>
-<div class="estoque-container">
-    <div class="tabela-area">
-        <h3>Estoque Atual</h3>
-        <table class="tabela-estoque">
-            <thead>
-                <tr>
-                    <th>Insumo</th>
-                    <th>Quantidade</th>
-                    <th>Unidade</th>
-                    <th>Ajustar</th>
-                </tr>
-            </thead>
-            <tbody>
-        {% for insumo in insumos %}
-        <tr>
-            <td>{{ insumo.nome }}</td>
-            <td class="{% if insumo.quantidade_estoque < 2000 and insumo.unidade == 'g' %}alerta-baixo{% endif %}">
-                {{ insumo.quantidade_estoque }}
-            </td>
-            <td>{{ insumo.unidade }}</td>
-            <td>
-                <button onclick="ajustarEstoque({{ insumo.id }}, '{{ insumo.nome }}')">Ajustar</button>
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-    </div>
-    <div class="perda-area">
-        <h3>Registrar Perda / Desperdicio</h3>
-        <p style="font-size:13px; color:#666; margin-bottom:12px;">Anotar quebras mantem o estoque real igual ao do sistema.</p>
-        <label>Insumo perdido:</label>
-        <select id="insumo-perda">
-            {% for insumo in insumos %}
-            <option value="{{ insumo.id }}">{{ insumo.nome }} ({{ insumo.unidade }})</option>
-            {% endfor %}
-        </select>
-        <label>Quantidade:</label>
-        <input type="number" id="qtd-perda" placeholder="Ex: 50">
-        <label>Motivo:</label>
-        <input type="text" id="motivo-perda" placeholder="Ex: Caiu no chao, Venceu, Queimou...">
-        <button class="btn-perda" onclick="registrarPerda()">Registrar Baixa</button>
-    </div>
-</div>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Estoque - Boca Louca</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { margin: 0; display: flex; font-family: sans-serif; background-color: #f4f4f9; height: 100vh; overflow: hidden; }
+        .sidebar { background-color: #111; color: white; width: 250px; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; text-align: center; border-bottom: 2px solid #E61A1A; }
+        .sidebar-header h2 { color: #E61A1A; margin: 0; font-size: 24px; }
+        .sidebar-header p { color: #FFB800; font-size: 12px; margin: 5px 0 0 0; font-style: italic; }
+        .sidebar-menu { display: flex; flex-direction: column; padding-top: 20px; }
+        .sidebar-menu a { color: #ccc; text-decoration: none; padding: 15px 20px; border-left: 4px solid transparent; transition: 0.3s; }
+        .sidebar-menu a:hover, .sidebar-menu a.ativo { background-color: #222; border-left: 4px solid #E61A1A; color: white; font-weight: bold; }
+        
+        .main-content { flex: 1; padding: 30px; overflow-y: auto; box-sizing: border-box; }
+        .grid-top { display: flex; gap: 20px; margin-bottom: 25px; }
+        .card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .card-estoque { flex: 2; }
+        .card-perda { flex: 1; }
+        .card-kardex { width: 100%; margin-top: 10px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #111; color: white; }
+        
+        .input-ajuste { width: 70px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; text-align: center; }
+        .btn-ajuste { background: #111; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; margin-left: 5px; }
+        
+        .form-group { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; }
+        .form-control { padding: 10px; border: 1px solid #ccc; border-radius: 4px; outline: none; }
+        .btn-perda { background: #E61A1A; color: white; border: none; padding: 12px; border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%; }
+        
+        /* Cores do Kardex */
+        .mov-entrada { color: #28a745; font-weight: bold; }
+        .mov-saida { color: #dc3545; font-weight: bold; }
+        .badge-tipo { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; color: white; }
+        .bg-venda { background-color: #007bff; }
+        .bg-perda { background-color: #dc3545; }
+        .bg-manual { background-color: #6c757d; }
+        .bg-cancel { background-color: #ffc107; color: black; }
+    </style>
+</head>
+<body>
 
-<div id="modal-ajuste" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
-    <div style="background:#fff; border-radius:12px; padding:30px; width:350px;">
-        <h3 id="modal-titulo" style="margin-bottom:16px;"></h3>
-        <label>Nova quantidade:</label>
-        <input type="number" id="nova-quantidade" placeholder="Digite a quantidade real" style="margin-bottom:16px;">
-        <div style="display:flex; gap:10px;">
-            <button class="btn-finalizar" onclick="salvarAjuste()" style="flex:1;">Salvar</button>
-            <button onclick="fecharModal()" style="flex:1; padding:14px; border:1px solid #ccc; border-radius:5px; cursor:pointer; background:#fff;">Cancelar</button>
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>BOCA LOUCA</h2>
+            <p>Painel de Controle</p>
+        </div>
+        <div class="sidebar-menu">
+            <a href="{{ url_for('main.pdv') }}"><i class="fas fa-desktop"></i> PDV (Caixa)</a>
+            <a href="{{ url_for('main.pedidos') }}"><i class="fas fa-receipt"></i> Painel de Pedidos</a>
+            <a href="{{ url_for('main.estoque') }}" class="ativo"><i class="fas fa-boxes"></i> Estoque e Perdas</a>
+            <a href="{{ url_for('main.admin_cardapio') }}"><i class="fas fa-hamburger"></i> Gestão do Cardápio</a>
+            <a href="{{ url_for('main.logout') }}" style="margin-top: auto;"><i class="fas fa-sign-out-alt"></i> Sair do Sistema</a>
         </div>
     </div>
-</div>
-{% endblock %}
+
+    <div class="main-content">
+        <h2>Controle de Estoque</h2>
+        
+        <div class="grid-top">
+            <div class="card card-estoque">
+                <h3>Estoque Atual</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Insumo</th>
+                            <th>Quantidade</th>
+                            <th>Unidade</th>
+                            <th>Ajustar Saldo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for i in insumos %}
+                        <tr>
+                            <td><strong>{{ i.nome }}</strong></td>
+                            <td>{{ i.quantidade_estoque }}</td>
+                            <td><span style="color: #666;">{{ i.unidade }}</span></td>
+                            <td>
+                                <input type="number" id="input-insumo-{{ i.id }}" class="input-ajuste" placeholder="Nova">
+                                <button class="btn-ajuste" onclick="ajustarEstoque({{ i.id }})"><i class="fas fa-sync"></i></button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="card card-perda">
+                <h3>Registrar Perda / Desperdício</h3>
+                <div class="form-group">
+                    <label>Insumo perdido:</label>
+                    <select id="perda-insumo-id" class="form-control">
+                        <option value="">Selecione o insumo...</option>
+                        {% for i in insumos %}
+                            <option value="{{ i.id }}">{{ i.nome }} ({{ i.unidade }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Quantidade perdida:</label>
+                    <input type="number" id="perda-quantidade" class="form-control" placeholder="Ex: 50">
+                </div>
+                <div class="form-group">
+                    <label>Motivo:</label>
+                    <input type="text" id="perda-motivo" class="form-control" placeholder="Ex: Caiu no chão, passou da validade...">
+                </div>
+                <button class="btn-perda" onclick="lancarPerda()"><i class="fas fa-arrow-down"></i> Registrar Baixa</button>
+            </div>
+        </div>
+
+        <div class="card card-kardex">
+            <h3><i class="fas fa-history"></i> Histórico de Movimentações (Auditoria Kardex)</h3>
+            <p style="font-size: 13px; color: #666; margin: 0 0 10px 0;">Exibe os últimos 50 registos de movimentação de insumos no sistema.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data / Hora</th>
+                        <th>Insumo</th>
+                        <th>Operação</th>
+                        <th>Qtd Movimentada</th>
+                        <th>Histórico / Detalhes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in movimentacoes %}
+                    <tr>
+                        <td style="font-size: 13px; color: #555;">{{ m.data_hora.strftime('%d/%m/%m %H:%M') }}</td>
+                        <td><strong>{{ m.insumo.nome }}</strong></td>
+                        <td>
+                            {% if m.tipo_movimento == 'Venda' %}
+                                <span class="badge-tipo bg-venda">Venda</span>
+                            {% elif m.tipo_movimento == 'Perda' %}
+                                <span class="badge-tipo bg-perda">Perda</span>
+                            {% elif m.tipo_movimento == 'Cancelamento' %}
+                                <span class="badge-tipo bg-cancel">Cancelado</span>
+                            {% else %}
+                                <span class="badge-tipo bg-manual">Ajuste Manual</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if m.quantidade_movimentada > 0 %}
+                                <span class="mov-entrada">+{{ m.quantidade_movimentada }}</span>
+                            {% else %}
+                                <span class="mov-saida">{{ m.quantidade_movimentada }}</span>
+                            {% endif %}
+                            <span style="font-size: 12px; color: #777;">{{ m.insumo.unidade }}</span>
+                        </td>
+                        <td style="font-size: 14px; color: #555;">{{ m.detalhes if m.detalhes else '-' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #888; padding: 20px;">Nenhuma movimentação registada até ao momento.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        function ajustarEstoque(insumoId) {
+            const novaQtd = document.getElementById(`input-insumo-${insumoId}`).value;
+            if (!novaQtd) {
+                alert("Por favor, digite um valor de estoque!");
+                return;
+            }
+
+            fetch('/api/ajustar_estoque', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    insumo_id: insumoId,
+                    nova_quantidade: parseFloat(novaQtd)
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.mensagem) {
+                    window.location.reload();
+                } else {
+                    alert(data.erro || "Erro ao processar");
+                }
+            });
+        }
+
+        function lancarPerda() {
+            const insumoId = document.getElementById('perda-insumo-id').value;
+            const quantidade = document.getElementById('perda-quantidade').value;
+            const motivo = document.getElementById('perda-motivo').value;
+
+            if(!insumoId || !quantidade || !motivo) {
+                alert("Preencha todos os campos do formulário de perda!");
+                return;
+            }
+
+            fetch('/api/perda', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    insumo_id: parseInt(insumoId),
+                    quantidade: parseFloat(quantidade),
+                    motivo: motivo
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.mensagem) {
+                    window.location.reload();
+                } else {
+                    alert(data.erro || "Erro ao registar");
+                }
+            });
+        }
+    </script>
+</body>
+</html>

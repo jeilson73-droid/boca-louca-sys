@@ -4,8 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Boca Louca - Delivery e Cardápio</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
-        body { background-color: #111; color: white; font-family: sans-serif; margin: 0; padding-bottom: 140px; }
+        body { background-color: #111; color: white; font-family: sans-serif; margin: 0; padding-bottom: 250px; }
         .header { background: #E61A1A; padding: 15px; text-align: center; position: relative; }
         .user-info { position: absolute; top: 15px; right: 15px; font-size: 12px; }
         .user-info a { color: white; text-decoration: underline; margin-left: 10px; }
@@ -14,11 +15,18 @@
         .card h3 { color: #FFB800; margin: 0 0 10px 0; }
         .btn-add { background: #E61A1A; color: white; border: none; padding: 10px; width: 100%; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 10px; }
         
-        /* Barra Fixa do Carrinho (Atualizada para caber a nova opção) */
-        .cart-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #222; border-top: 2px solid #FFB800; padding: 15px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; z-index: 1000; }
+        .cart-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #222; border-top: 2px solid #FFB800; padding: 15px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; z-index: 1000; }
         .cart-row { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: bold;}
-        .select-tipo { padding: 10px; border-radius: 4px; background: #333; color: white; border: 1px solid #FFB800; width: 100%; font-size: 16px; outline: none; }
-        .btn-finalizar { background: #FFB800; color: black; padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 16px; width: 100%; }
+        .select-tipo { padding: 10px; border-radius: 4px; background: #333; color: white; border: 1px solid #FFB800; width: 100%; font-size: 16px; outline: none; box-sizing: border-box; }
+        
+        .container-cep { display: flex; gap: 10px; }
+        .input-readonly { background-color: #444; color: #bbb; border-color: #555; cursor: not-allowed; }
+        
+        .botoes-carrinho { display: flex; gap: 10px; width: 100%; }
+        .btn-finalizar { background: #FFB800; color: black; padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 16px; flex: 2; }
+        .btn-limpar { background: transparent; color: #E61A1A; border: 1px solid #E61A1A; padding: 12px; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 16px; flex: 1; transition: 0.3s; }
+        .btn-limpar:hover { background: #E61A1A; color: white; }
+        
         .btn-login { background: transparent; border: 1px solid #FFB800; color: #FFB800; text-decoration: none; padding: 12px; border-radius: 4px; font-weight: bold; text-align: center; display: block; }
     </style>
 </head>
@@ -37,10 +45,18 @@
 
     <div class="grid">
         {% for produto in produtos %}
-        <div class="card">
-            <h3>{{ produto.nome }}</h3>
-            <div style="font-size: 22px; margin-bottom: 10px;">R$ {{ "%.2f"|format(produto.preco) }}</div>
-            <button class="btn-add" onclick="addCarrinho({{ produto.id }}, {{ produto.preco }})">Adicionar</button>
+        <div class="card" {% if produto.esgotado %} style="opacity: 0.6; border-color: #555;" {% endif %}>
+            <h3 {% if produto.esgotado %} style="text-decoration: line-through; color: #888;" {% endif %}>
+                {{ produto.nome }}
+            </h3>
+            
+            {% if produto.esgotado %}
+                <div style="font-size: 16px; color: #E61A1A; margin-bottom: 10px; font-weight: bold;">🚫 ESGOTADO</div>
+                <button class="btn-add" style="background: #444; color: #888; cursor: not-allowed;" disabled>Indisponível</button>
+            {% else %}
+                <div style="font-size: 22px; margin-bottom: 10px;">R$ {{ "%.2f"|format(produto.preco) }}</div>
+                <button class="btn-add" onclick="addCarrinho({{ produto.id }}, {{ produto.preco }})">Adicionar</button>
+            {% endif %}
         </div>
         {% endfor %}
     </div>
@@ -51,14 +67,38 @@
             <span>Total: <span style="color: #FFB800;">R$ <span id="valor-total">0.00</span></span></span>
         </div>
 
-        <!-- O SEGREDO ESTÁ NESTA CAIXA DE SELEÇÃO -->
-        <select id="tipo-entrega" class="select-tipo">
+        <select id="tipo-entrega" class="select-tipo" onchange="alternarCamposServico()">
             <option value="delivery">🛵 Entrega em Casa (Delivery)</option>
-            <option value="balcao">🚶‍♂️ Estou na loja (Retirar no Balcão)</option>
+            <option value="mesa">🚶‍♂️ Comer na Loja (Na Mesa)</option>
+            <option value="retirada">📦 Pegar e Levar (Retirar no Balcão)</option>
+        </select>
+
+        <div id="bloco-endereco" style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="container-cep">
+                <input type="text" id="cep-cliente" class="select-tipo" placeholder="📍 Digite o CEP..." onblur="buscarCEP()" maxlength="9" style="flex: 2; border-color: #28a745;">
+                <input type="text" id="numero-casa" class="select-tipo" placeholder="Nº" style="flex: 1; border-color: #28a745;">
+            </div>
+            <input type="text" id="endereco-completo" class="select-tipo input-readonly" placeholder="Rua e Bairro (Automático)" readonly>
+        </div>
+
+        <select id="selecionar-mesa" class="select-tipo" style="display: none;">
+            <option value="">Selecione o número da sua Mesa...</option>
+            {% for m in mesas %}
+                <option value="{{ m.id }}">Mesa Nº {{ m.numero }}</option>
+            {% endfor %}
+        </select>
+
+        <select id="forma-pagamento" class="select-tipo">
+            <option value="Cartão (Levar Maquininha)">💳 Cartão (Levar Maquininha)</option>
+            <option value="PIX na Entrega">💠 PIX na Entrega</option>
+            <option value="Dinheiro">💵 Dinheiro Físico</option>
         </select>
         
         {% if current_user.is_authenticated %}
-            <button class="btn-finalizar" onclick="enviarPedido()">Avançar Pedido</button>
+            <div class="botoes-carrinho">
+                <button class="btn-limpar" onclick="limparCarrinho()"><i class="fas fa-trash"></i> Limpar</button>
+                <button class="btn-finalizar" onclick="enviarPedido()">Avançar Pedido</button>
+            </div>
         {% else %}
             <a href="{{ url_for('main.login') }}" class="btn-login">Faça login para pedir online</a>
         {% endif %}
@@ -71,15 +111,66 @@
         function addCarrinho(id, preco) {
             idsProdutos.push(id);
             valorTotal += preco;
-            
             document.getElementById('qtd-itens').innerText = idsProdutos.length;
             document.getElementById('valor-total').innerText = valorTotal.toFixed(2);
+        }
+
+        // ========================================================
+        // ATUALIZADO: Lógica visual para as 3 opções
+        // ========================================================
+        function alternarCamposServico() {
+            const tipoEntrega = document.getElementById('tipo-entrega').value;
+            const campoMesa = document.getElementById('selecionar-mesa');
+            const campoPagamento = document.getElementById('forma-pagamento');
+            const blocoEndereco = document.getElementById('bloco-endereco');
             
-            let alertMsg = document.createElement('div');
-            alertMsg.innerText = "Item adicionado!";
-            alertMsg.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#28a745; color:white; padding:10px 20px; border-radius:20px; z-index:2000;";
-            document.body.appendChild(alertMsg);
-            setTimeout(() => alertMsg.remove(), 1500);
+            // Esconde tudo primeiro por padrão
+            campoMesa.style.display = 'none';
+            campoPagamento.style.display = 'none';
+            blocoEndereco.style.display = 'none';
+
+            // Mostra apenas o que for necessário para a escolha
+            if (tipoEntrega === 'mesa') {
+                campoMesa.style.display = 'block';
+            } else if (tipoEntrega === 'delivery') {
+                campoPagamento.style.display = 'block';
+                blocoEndereco.style.display = 'flex';
+            } 
+            // Se for 'retirada', continua tudo escondido!
+        }
+
+        function buscarCEP() {
+            let cep = document.getElementById('cep-cliente').value.replace(/\D/g, ''); 
+            
+            if (cep.length !== 8) return; 
+
+            document.getElementById('endereco-completo').value = "Buscando endereço...";
+
+            fetch(`https://viacep.com.br/ws/${cep}/json/`)
+                .then(resposta => resposta.json())
+                .then(dados => {
+                    if (dados.erro) {
+                        alert("CEP não encontrado. Verifique se digitou corretamente.");
+                        document.getElementById('endereco-completo').value = "";
+                        return;
+                    }
+                    document.getElementById('endereco-completo').value = `${dados.logradouro}, Bairro ${dados.bairro} - ${dados.localidade}/${dados.uf}`;
+                    document.getElementById('numero-casa').focus();
+                })
+                .catch(erro => {
+                    alert("Erro ao buscar o CEP. Tente novamente.");
+                    document.getElementById('endereco-completo').value = "";
+                });
+        }
+
+        function limparCarrinho() {
+            if (idsProdutos.length === 0) return;
+            if (confirm("Deseja limpar o carrinho?")) {
+                idsProdutos = [];
+                valorTotal = 0;
+                document.getElementById('qtd-itens').innerText = "0";
+                document.getElementById('valor-total').innerText = "0.00";
+            }
         }
 
         function enviarPedido() {
@@ -89,37 +180,70 @@
             }
 
             const tipoEntrega = document.getElementById('tipo-entrega').value;
+            let formaPagamento = document.getElementById('forma-pagamento').value;
+            let mesaId = null;
+            let enderecoFinal = null;
+            let canalPedido = 'Site Delivery';
+            let tipoPedido = 'Delivery';
 
-            // =================================================================
-            // TRAVA DE DIRECIONAMENTO PARA O CAIXA
-            // =================================================================
-            if (tipoEntrega === 'balcao') {
-                alert("🍔 Você está na nossa loja!\n\nPor favor, dirija-se ao nosso CAIXA FÍSICO para informar os lanches que escolheu na sua tela, pegar sua comanda e efetuar o pagamento.\n\nUse este cardápio apenas para ajudar na sua escolha e evitar filas!");
-                return; // Isso encerra a função na hora e impede que o pedido vá pra cozinha!
+            // ========================================================
+            // ATUALIZADO: Regras e validações para as 3 opções
+            // ========================================================
+            if (tipoEntrega === 'mesa') {
+                mesaId = document.getElementById('selecionar-mesa').value;
+                if (!mesaId) {
+                    alert("Por favor, selecione o número da sua mesa!");
+                    return;
+                }
+                canalPedido = 'Site Salão';
+                tipoPedido = 'Salão';
+                formaPagamento = 'Pagar no Fim (Mesa Aberta)';
+                
+            } else if (tipoEntrega === 'retirada') {
+                canalPedido = 'Site Balcão';
+                tipoPedido = 'Retirada';
+                formaPagamento = 'Pagar no Caixa Físico';
+                alert("🍔 O seu pedido foi enviado para a cozinha!\n\nPor favor, dirija-se ao NOSSO CAIXA para efetuar o pagamento e confirmar a sua retirada.");
+                
+            } else { // Delivery
+                let rua_bairro = document.getElementById('endereco-completo').value;
+                let numero = document.getElementById('numero-casa').value;
+                
+                if (!rua_bairro || rua_bairro === "Buscando endereço...") {
+                    alert("🛵 Por favor, digite um CEP válido para calcularmos a entrega!");
+                    document.getElementById('cep-cliente').focus();
+                    return;
+                }
+                if (!numero) {
+                    alert("🏠 Faltou informar o Número da residência!");
+                    document.getElementById('numero-casa').focus();
+                    return;
+                }
+                enderecoFinal = `${rua_bairro} - Nº ${numero}`;
             }
 
-            // Se for delivery, continua o envio normal para o seu backend
             fetch('/api/vender', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     produtos_ids: idsProdutos,
-                    canal: 'Site Delivery',
-                    tipo: 'Delivery',
-                    mesa_id: null
+                    canal: canalPedido,
+                    tipo: tipoPedido,
+                    mesa_id: mesaId,
+                    endereco_entrega: enderecoFinal, 
+                    forma_pagamento: formaPagamento 
                 })
             })
             .then(async response => {
                 const data = await response.json();
-                if (!response.ok) { throw new Error(data.erro || "Erro desconhecido"); }
+                if (!response.ok) { throw new Error(data.erro); }
                 return data;
             })
             .then(data => {
-                alert("✅ Seu pedido foi enviado para a cozinha com sucesso! Acompanhe o preparo.");
-                window.location.reload(); 
+                window.location.href = "/meus_pedidos";
             })
             .catch(error => {
-                alert(error.message); 
+                alert(error.message || "Erro de conexão."); 
             });
         }
     </script>

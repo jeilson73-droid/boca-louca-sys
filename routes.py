@@ -1,7 +1,8 @@
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required, current_user
 from werkzeug.security import check_password_hash, generate_password_hash
-from models import db, Insumo, Produto, Pedido, Desperdicio, Usuario, Mesa
+from collections import Counter 
+from models import db, Insumo, Produto, Pedido, Desperdicio, Usuario, Mesa, Kardex, FichaTecnica
 
 bp = Blueprint('main', __name__)
 
@@ -52,26 +53,56 @@ def logout():
 @bp.route('/cardapio')
 def cardapio():
     produtos = Produto.query.all()
-    return render_template('cardapio.html', produtos=produtos)
+    mesas = Mesa.query.all() 
+    
+    for p in produtos:
+        p.esgotado = False
+        for item in p.ingredientes:
+            if item.insumo.quantidade_estoque < item.quantidade_usada:
+                p.esgotado = True
+                break
+                
+    return render_template('cardapio.html', produtos=produtos, mesas=mesas)
 
 # --- ROTAS PROTEGIDAS (ADMIN BOCA LOUCA) ---
+
 @bp.route('/')
 @login_required
 def pdv():
     if current_user.role != 'admin':
         return redirect(url_for('main.cardapio'))
+    
     produtos = Produto.query.all()
     mesas = Mesa.query.all()
+    
+    for p in produtos:
+        p.esgotado = False
+        for item in p.ingredientes:
+            if item.insumo.quantidade_estoque < item.quantidade_usada:
+                p.esgotado = True
+                break
+                
     return render_template('pdv.html', produtos=produtos, mesas=mesas)
 
-# A ROTA DE PEDIDOS QUE ESTAVA FALTANDO!
+@bp.route('/admin_cardapio')
+@login_required
+def admin_cardapio():
+    if current_user.role != 'admin':
+        return redirect(url_for('main.cardapio'))
+    produtos = Produto.query.all()
+    # ==========================================================
+    # ATUALIZADO: Puxa os insumos para aparecerem na lista de escolha
+    # ==========================================================
+    insumos = Insumo.query.all()
+    return render_template('admin_cardapio.html', produtos=produtos, insumos=insumos)
+
 @bp.route('/pedidos')
 @login_required
 def pedidos():
     if current_user.role != 'admin':
         return redirect(url_for('main.cardapio'))
-    # Busca os pedidos do mais novo para o mais antigo
-    lista_pedidos = Pedido.query.order_by(Pedido.id.desc()).all()
+    
+    lista_pedidos = Pedido.query.filter_by(status='Pendente').order_by(Pedido.id.desc()).all()
     return render_template('pedidos.html', pedidos=lista_pedidos)
 
 @bp.route('/estoque')
@@ -80,7 +111,8 @@ def estoque():
     if current_user.role != 'admin':
         return redirect(url_for('main.cardapio'))
     insumos = Insumo.query.all()
-    return render_template('estoque.html', insumos=insumos)
+    movimentacoes = Kardex.query.order_by(Kardex.id.desc()).limit(50).all()
+    return render_template('estoque.html', insumos=insumos, movimentacoes=movimentacoes)
 
 
 # ==============================================================
@@ -118,15 +150,29 @@ def registrar_venda():
         mensagem = "🚫 Venda Bloqueada! Estoque insuficiente de: " + ", ".join(itens_faltando)
         return jsonify({"erro": mensagem}), 400
 
+    nomes_dos_produtos = []
+    for p_id in produtos_ids:
+        prod = Produto.query.get(p_id)
+        if prod:
+            nomes_dos_produtos.append(prod.nome)
+            
+    contagem = Counter(nomes_dos_produtos)
+    texto_comanda = " | ".join([f"{qtd}x {nome}" for nome, qtd in contagem.items()])
+
     user_id = current_user.id if current_user.is_authenticated else None
     
     novo_pedido = Pedido(
         canal=dados.get('canal', 'Proprio'), 
         tipo_pedido=dados.get('tipo', 'Delivery'),
+        status='Pendente', 
         mesa_id=dados.get('mesa_id'),
-        usuario_id=user_id
+        usuario_id=user_id,
+        itens_resumo=texto_comanda,
+        forma_pagamento=dados.get('forma_pagamento', 'Pagamento Físico'),
+        endereco_entrega=dados.get('endereco_entrega') 
     )
     db.session.add(novo_pedido)
+    db.session.flush() 
     
     if dados.get('mesa_id'):
         mesa = Mesa.query.get(dados.get('mesa_id'))
@@ -142,11 +188,19 @@ def registrar_venda():
                 insumo = item.insumo
                 insumo.quantidade_estoque -= item.quantidade_usada
                 
-                if insumo.quantidade_estoque < 2000 and 'batata' in insumo.nome.lower():
-                    alertas.append(f"Atenção: Estoque de {insumo.nome} está acabando!")
+                nova_mov = Kardex(
+                    insumo_id=insumo.id,
+                    quantidade_movimentada=-item.quantidade_usada,
+                    tipo_movimento='Venda',
+                    detalhes=f'Pedido #{novo_pedido.id}'
+                )
+                db.session.add(nova_mov)
+                
+                if insumo.quantidade_estoque <= insumo.estoque_minimo:
+                    alertas.append(f"⚠️ Atenção: O estoque de {insumo.nome} está baixo ({insumo.quantidade_estoque} {insumo.unidade} restantes).")
 
     db.session.commit()
-    return jsonify({"mensagem": "Venda registrada e estoque atualizado!", "alertas": alertas}), 201
+    return jsonify({"mensagem": "Venda registrada com sucesso!", "alertas": alertas}), 201
 
 
 @bp.route('/api/perda', methods=['POST'])
@@ -164,9 +218,17 @@ def registrar_perda():
     )
     db.session.add(nova_perda)
     
-    insumo.quantidade_estoque -= dados['quantidade']
-    db.session.commit()
+    insumo.quantidade_estoque -= float(dados['quantidade'])
     
+    nova_mov = Kardex(
+        insumo_id=insumo.id,
+        quantidade_movimentada=-float(dados['quantidade']),
+        tipo_movimento='Perda',
+        detalhes=dados['motivo']
+    )
+    db.session.add(nova_mov)
+    
+    db.session.commit()
     return jsonify({"mensagem": "Perda registrada com sucesso!"}), 201
 
 
@@ -178,7 +240,121 @@ def ajustar_estoque():
     if not insumo:
         return jsonify({"erro": "Insumo não encontrado"}), 404
         
-    insumo.quantidade_estoque = dados['nova_quantidade']
-    db.session.commit()
+    qtd_antiga = insumo.quantidade_estoque
+    nova_qtd = float(dados['nova_quantidade'])
+    diferenca = nova_qtd - qtd_antiga
     
+    insumo.quantidade_estoque = nova_qtd
+    
+    nova_mov = Kardex(
+        insumo_id=insumo.id,
+        quantidade_movimentada=diferenca,
+        tipo_movimento='Ajuste Manual',
+        detalhes=f'Alterado de {qtd_antiga} para {nova_qtd}'
+    )
+    db.session.add(nova_mov)
+    
+    db.session.commit()
     return jsonify({"mensagem": f"Estoque de {insumo.nome} ajustado com sucesso!"}), 200
+
+@bp.route('/api/concluir_pedido/<int:pedido_id>', methods=['POST'])
+@login_required
+def concluir_pedido(pedido_id):
+    pedido = Pedido.query.get(pedido_id)
+    if pedido:
+        pedido.status = 'Concluído'
+        
+        if pedido.mesa_id:
+            mesa = Mesa.query.get(pedido.mesa_id)
+            if mesa:
+                mesa.status = 'Livre'
+                
+        db.session.commit()
+        return jsonify({"mensagem": "Pedido finalizado com sucesso!"}), 200
+    return jsonify({"erro": "Pedido não encontrado"}), 404
+
+@bp.route('/api/cancelar_pedido/<int:pedido_id>', methods=['POST'])
+@login_required
+def cancelar_pedido(pedido_id):
+    pedido = Pedido.query.get(pedido_id)
+    if not pedido:
+        return jsonify({"erro": "Pedido não encontrado"}), 404
+        
+    if pedido.status != 'Pendente':
+        return jsonify({"erro": "Apenas pedidos pendentes podem ser cancelados."}), 400
+
+    if pedido.itens_resumo:
+        itens = pedido.itens_resumo.split(" | ")
+        for item in itens:
+            try:
+                qtd_str, nome_produto = item.split("x ", 1)
+                qtd = int(qtd_str)
+                produto = Produto.query.filter_by(nome=nome_produto).first()
+                
+                if produto:
+                    for ingrediente in produto.ingredientes:
+                        insumo = ingrediente.insumo
+                        qtd_devolvida = ingrediente.quantidade_usada * qtd
+                        insumo.quantidade_estoque += qtd_devolvida
+                        
+                        nova_mov = Kardex(
+                            insumo_id=insumo.id,
+                            quantidade_movimentada=qtd_devolvida,
+                            tipo_movimento='Cancelamento',
+                            detalhes=f'Estorno do Pedido #{pedido.id}'
+                        )
+                        db.session.add(nova_mov)
+            except Exception as e:
+                pass 
+
+    pedido.status = 'Cancelado'
+    
+    if pedido.mesa_id:
+        mesa = Mesa.query.get(pedido.mesa_id)
+        if mesa:
+            mesa.status = 'Livre'
+            
+    db.session.commit()
+    return jsonify({"mensagem": "Pedido cancelado e estoque estornado com sucesso!"}), 200
+
+@bp.route('/meus_pedidos')
+@login_required
+def meus_pedidos():
+    if current_user.role == 'admin':
+        return redirect(url_for('main.pdv'))
+    
+    lista_meus_pedidos = Pedido.query.filter_by(usuario_id=current_user.id).order_by(Pedido.id.desc()).all()
+    return render_template('meus_pedidos.html', pedidos=lista_meus_pedidos)
+
+
+# ==========================================================
+# NOVAS ROTAS: Gerir a Ficha Técnica do Cardápio
+# ==========================================================
+@bp.route('/api/adicionar_ingrediente', methods=['POST'])
+@login_required
+def adicionar_ingrediente():
+    if current_user.role != 'admin':
+        return jsonify({"erro": "Acesso negado"}), 403
+        
+    dados = request.get_json()
+    novo_ingrediente = FichaTecnica(
+        produto_id=dados['produto_id'],
+        insumo_id=dados['insumo_id'],
+        quantidade_usada=float(dados['quantidade'])
+    )
+    db.session.add(novo_ingrediente)
+    db.session.commit()
+    return jsonify({"mensagem": "Ingrediente adicionado!"}), 201
+
+@bp.route('/api/remover_ingrediente/<int:id>', methods=['POST'])
+@login_required
+def remover_ingrediente(id):
+    if current_user.role != 'admin':
+        return jsonify({"erro": "Acesso negado"}), 403
+        
+    ingrediente = FichaTecnica.query.get(id)
+    if ingrediente:
+        db.session.delete(ingrediente)
+        db.session.commit()
+        return jsonify({"mensagem": "Ingrediente removido com sucesso!"}), 200
+    return jsonify({"erro": "Ingrediente não encontrado"}), 404
